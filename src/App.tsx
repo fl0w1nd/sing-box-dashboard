@@ -21,9 +21,9 @@ import { I18nProvider, useI18n, type Translate } from "./app/i18n";
 import { BrandMark } from "./components/Board";
 import { Icon, type IconName } from "./components/Icon";
 import { PageHeaderContext } from "./components/PageHeader";
-import { Brand, Button, Dialog, Spinner, StateDot, Toaster, useCopy } from "./components/ui";
+import { Button, Dialog, Spinner, StateDot, Toaster, useCopy } from "./components/ui";
 import { SSH_DEFAULT_TERMINAL_TYPE, SSH_DEFAULT_USERNAME } from "./lib/tailscaleSSH";
-import { ConnectionErrorView } from "./views/ConnectionErrorView";
+import { ServerConnectionView } from "./views/ServerConnectionView";
 import { ConnectionsView } from "./views/ConnectionsView";
 import { DnsView } from "./views/DnsView";
 import { GroupsView } from "./views/GroupsView";
@@ -386,9 +386,9 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
     }
   }, [known, started, groupsKnown, hasGroups, route, capabilities, extensions, hasProviders, hasDns]);
 
-  if (lostError !== null) {
+  if (lostError !== null || serviceStatus.data.status === null) {
     return (
-      <ConnectionErrorView
+      <ServerConnectionView
         server={props.server}
         error={lostError}
         reconnecting={serviceStatus.phase === "connecting"}
@@ -396,15 +396,6 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
         serversState={props.serversState}
         onServersChange={props.onServersChange}
       />
-    );
-  }
-
-  if (serviceStatus.data.status === null) {
-    return (
-      <div className={styles.connectingView}>
-        <Brand className={styles.connectingBrand} />
-        <Spinner className={styles.connectingSpinner} />
-      </div>
     );
   }
 

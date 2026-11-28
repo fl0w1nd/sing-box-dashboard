@@ -206,30 +206,6 @@
   overscroll-behavior: none;
 }
 
-.connecting-view {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-20);
-  align-items: center;
-  justify-content: center;
-  min-height: 100%;
-  background: var(--bg);
-}
-
-.connecting-view > * {
-  animation: fade-in var(--transition-medium) both;
-  animation-delay: 0.2s;
-}
-
-.connecting-brand {
-  margin-bottom: 0;
-}
-
-.connecting-spinner {
-  width: 21px;
-  height: 21px;
-}
-
 .tabbar {
   display: none;
 }

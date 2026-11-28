@@ -6,11 +6,11 @@ import { useI18n } from "../app/i18n";
 import { Icon } from "../components/Icon";
 import { Brand, Button, Spinner } from "../components/ui";
 import { ServerDialog } from "./SettingsView";
-import styles from "./ConnectionErrorView.module.css";
+import styles from "./ServerConnectionView.module.css";
 
-export function ConnectionErrorView(props: {
+export function ServerConnectionView(props: {
   server: Server;
-  error: string;
+  error: string | null;
   reconnecting: boolean;
   onRetry: () => void;
   serversState: ServersState;
@@ -37,26 +37,32 @@ export function ConnectionErrorView(props: {
       <div className="setup-panel">
         <Brand />
         <div className={styles.connectionErrorHeader}>
-          <span className={styles.connectionErrorIcon}>
-            <Icon name="cloud_off" size={22} />
-          </span>
+          {props.error === null ? <Spinner /> : (
+            <span className={styles.connectionErrorIcon}>
+              <Icon name="cloud_off" size={22} />
+            </span>
+          )}
           <div>
-            <h1>{t("Connection failed")}</h1>
+            <h1 role="status">{props.error === null ? t("Connecting...") : t("Connection failed")}</h1>
             <div className={styles.connectionErrorServer}>
               {serverDisplayName(props.server)}
               <span className={styles.connectionErrorUrl}>{props.server.url}</span>
             </div>
           </div>
         </div>
-        <div className="banner error">
-          <Icon name="warning_amber" />
-          <div>{errorDetail}</div>
-        </div>
+        {errorDetail !== null && (
+          <div className="banner error">
+            <Icon name="warning_amber" />
+            <div>{errorDetail}</div>
+          </div>
+        )}
         <div className="row-actions" style={{ marginTop: 14 }}>
-          <Button variant="primary" disabled={props.reconnecting} onClick={props.onRetry}>
-            {props.reconnecting && <Spinner />}
-            {props.reconnecting ? t("Reconnecting...") : t("Retry")}
-          </Button>
+          {props.error !== null && (
+            <Button variant="primary" disabled={props.reconnecting} onClick={props.onRetry}>
+              {props.reconnecting && <Spinner />}
+              {props.reconnecting ? t("Reconnecting...") : t("Retry")}
+            </Button>
+          )}
           <Button onClick={() => setEditing(true)}>
             {t("Edit Server")}
           </Button>
