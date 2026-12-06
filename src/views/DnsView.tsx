@@ -116,9 +116,9 @@ function statusLabel(status: string, t: Translate): string {
 function methodLabel(method: string, t: Translate): string {
   switch (method) {
     case "exchange":
-      return t("Exchange");
+      return t("DNS request");
     case "lookup":
-      return t("Lookup");
+      return t("Connection lookup");
     case "background":
       return t("Background refresh");
     default:
@@ -424,8 +424,9 @@ function OverviewTab(props: {
   const optimistic = sumStatuses(stats?.statuses, ["optimistic"]);
   const cached = strictCached + optimistic;
   const failed = sumStatuses(stats?.statuses, ["error"]);
-  const clientCount = Number(stats?.methods.exchange ?? 0n);
-  const internalCount = Math.max(0, total - clientCount);
+  const requestCount = Number(stats?.methods.exchange ?? 0n);
+  // Lookups and background refreshes, the queries the core made itself.
+  const lookupCount = Math.max(0, total - requestCount);
   const buckets = useMemo(() => stats?.buckets ?? [], [stats]);
   const percent = (value: number) => (total > 0 ? `${((value / total) * 100).toFixed(1)}%` : "0.0%");
 
@@ -481,13 +482,13 @@ function OverviewTab(props: {
       <div className={styles.kpiGrid}>
         <KpiCard
           label={t("Queries")}
-          badge={stats ? `${percent(clientCount)} ${t("Client")}` : undefined}
+          badge={stats ? `${percent(requestCount)} ${t("DNS request")}` : undefined}
           value={stats ? total.toLocaleString() : initialLoading ? <LoadingDots /> : "—"}
           foot={
             stats
-              ? t("Clients {client} · internal {internal}", {
-                  client: clientCount.toLocaleString(),
-                  internal: internalCount.toLocaleString(),
+              ? t("DNS requests {request} · connection lookups {lookup}", {
+                  request: requestCount.toLocaleString(),
+                  lookup: lookupCount.toLocaleString(),
                 })
               : initialLoading
                 ? ""
@@ -1050,7 +1051,8 @@ function RankCard(props: {
   );
 }
 
-type DomainSource = "client" | "internal";
+// Exchanges, or lookups and background refreshes.
+type DomainSource = "request" | "lookup";
 
 function DomainsCard(props: {
   stats: DNSQueryLogStats | null;
@@ -1058,10 +1060,10 @@ function DomainsCard(props: {
   onPick: (key: string) => void;
 }) {
   const { t } = useI18n();
-  const [source, setSource] = useState<DomainSource>("client");
-  const internal = source === "internal";
-  const counts = (internal ? props.stats?.topInternalDomains : props.stats?.topDomains) ?? [];
-  const reverseCount = Number((internal ? props.stats?.internalReverseQueries : props.stats?.reverseQueries) ?? 0n);
+  const [source, setSource] = useState<DomainSource>("request");
+  const lookup = source === "lookup";
+  const counts = (lookup ? props.stats?.topInternalDomains : props.stats?.topDomains) ?? [];
+  const reverseCount = Number((lookup ? props.stats?.internalReverseQueries : props.stats?.reverseQueries) ?? 0n);
   return (
     <RankCard
       icon="dns"
@@ -1079,8 +1081,8 @@ function DomainsCard(props: {
         <Chips
           className={styles.panelSwitch}
           options={[
-            { value: "client", label: t("Client") },
-            { value: "internal", label: t("Internal") },
+            { value: "request", label: t("DNS request") },
+            { value: "lookup", label: t("Connection lookup") },
           ]}
           value={source}
           onChange={setSource}
@@ -1430,8 +1432,8 @@ function QueryLog(props: {
         <Chips
           options={[
             { value: "", label: t("All sources") },
-            { value: "exchange", label: t("Client") },
-            { value: "lookup", label: t("Internal") },
+            { value: "exchange", label: t("DNS request") },
+            { value: "lookup", label: t("Connection lookup") },
             { value: "background", label: t("Background refresh") },
           ]}
           value={props.filter.method ?? ""}
