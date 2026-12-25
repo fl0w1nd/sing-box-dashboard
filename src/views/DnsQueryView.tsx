@@ -15,7 +15,12 @@ export function DnsQueryView() {
   const [domain, setDomain] = useState("");
   const [queryType, setQueryType] = useState("A");
   const [entry, setEntry] = useState<DNSQueryLogEntry | null>(null);
-  const { running, error, start, stop } = useStreamingAction();
+  const { running, error, reportError, start, stop } = useStreamingAction();
+
+  function clearResult() {
+    setEntry(null);
+    reportError("");
+  }
 
   const query = () =>
     start(async (signal) => {
@@ -40,7 +45,10 @@ export function DnsQueryView() {
               <input
                 className="input"
                 value={domain}
-                onChange={(event) => setDomain(event.target.value)}
+                onChange={(event) => {
+                  setDomain(event.target.value);
+                  clearResult();
+                }}
                 placeholder="example.com"
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -51,7 +59,10 @@ export function DnsQueryView() {
             <Field label={t("Type")}>
               <Select
                 value={queryType}
-                onChange={setQueryType}
+                onChange={(type) => {
+                  setQueryType(type);
+                  clearResult();
+                }}
                 options={QUERY_TYPES.map((type) => ({ value: type, label: type }))}
                 disabled={running}
               />

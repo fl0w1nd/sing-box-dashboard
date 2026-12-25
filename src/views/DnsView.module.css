@@ -908,9 +908,14 @@
 
 .exchange-head {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-8);
   align-items: baseline;
   width: 100%;
+}
+
+.exchange-head .server-name {
+  white-space: normal;
 }
 
 .exchange-time {

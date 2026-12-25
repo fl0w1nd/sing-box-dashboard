@@ -69,7 +69,7 @@ const STATUSES = [
   "error",
 ] as const;
 
-export const QUERY_TYPES = ["A", "AAAA", "HTTPS", "CNAME", "MX", "TXT", "SRV", "PTR", "NS", "SOA"];
+export const QUERY_TYPES = ["A", "AAAA", "HTTPS", "CNAME", "MX", "TXT", "SRV", "PTR", "NS", "SOA", "SVCB", "CAA"];
 
 const CACHED_KEYS = ["cached", "optimistic"];
 
@@ -1727,6 +1727,9 @@ export function EntryStatusBadge(props: { entry: DNSQueryLogEntry }) {
 export function EntryDetailContent(props: { entry: DNSQueryLogEntry; queryAccessory?: ReactNode }) {
   const { t, language } = useI18n();
   const entry = props.entry;
+  const hasTtl = entry.ttl > 0 || entry.answers.some((answer) => answer.includes(" "));
+  const emptyAnswer = entry.rcode === "NOERROR" && entry.answers.length === 0 && !entry.error;
+  const cache = entry.optimistic ? "optimistic" : entry.cached ? "cached" : null;
   return (
     <>
       <div className={styles.detailStats}>
@@ -1741,9 +1744,9 @@ export function EntryDetailContent(props: { entry: DNSQueryLogEntry; queryAccess
           </span>
         </div>
         <div>
-          <div className="metric-label">{entry.ttl > 0 ? "TTL" : "RCODE"}</div>
+          <div className="metric-label">{hasTtl ? "TTL" : "RCODE"}</div>
           <span className={styles.detailValue}>
-            {entry.ttl > 0 ? `${entry.ttl}s` : entry.rcode || "—"}
+            {hasTtl ? `${entry.ttl}s` : entry.rcode || "—"}
           </span>
         </div>
       </div>
@@ -1751,10 +1754,13 @@ export function EntryDetailContent(props: { entry: DNSQueryLogEntry; queryAccess
         <DataLine label={t("Domain")} value={<CopyValue value={entry.domain} />} mono />
         <DataLine label={t("Time")} value={formatDateTime(Number(entry.time), language)} />
         <DataLine label={t("Method")} value={methodLabel(entry.method, t)} />
-        {entry.rcode !== "" && <DataLine label="RCODE" value={entry.rcode} mono />}
-        {entry.ttl > 0 && <DataLine label="TTL" value={`${entry.ttl}s`} mono />}
+        {hasTtl && entry.rcode !== "" && <DataLine label="RCODE" value={entry.rcode} mono />}
+        {cache && cache !== entry.status && <DataLine label={t("Cache")} value={statusLabel(cache, t)} />}
+        {entry.rejected && !entry.upstreams.some((upstream) => upstream.rejected) && (
+          <DataLine label={t("Answer")} value={t("Rejected by a later rule")} />
+        )}
       </DetailSection>
-      {(entry.inbound !== "" || entry.source !== "" || entry.process !== "" || entry.user !== "") && (
+      {(entry.inbound || entry.source || entry.process || entry.user || entry.outbound || entry.destination) && (
         <DetailSection title={t("Client")}>
           {entry.inbound !== "" && (
             <DataLine label={t("Inbound")} value={`${entry.inboundType}/${entry.inbound}`} mono />
@@ -1768,8 +1774,9 @@ export function EntryDetailContent(props: { entry: DNSQueryLogEntry; queryAccess
           {entry.destination !== "" && <DataLine label={t("Destination")} value={entry.destination} mono />}
         </DetailSection>
       )}
-      {(entry.answers.length > 0 || entry.error !== "") && (
+      {(emptyAnswer || entry.answers.length > 0 || entry.error !== "") && (
         <DetailSection title={t("Answer")}>
+          {emptyAnswer && <DataLine label={t("Records")} value={t("No records")} />}
           {entry.error !== "" && <DataLine label={t("Error")} value={entry.error} mono />}
           {entry.answers.map((answer, index) => (
             <DataLine
@@ -1788,7 +1795,7 @@ export function EntryDetailContent(props: { entry: DNSQueryLogEntry; queryAccess
               <span className={styles.ruleIndex}>#{rule.index}</span>
               <span className={styles.ruleText}>
                 <span className="mono">{rule.rule}</span>
-                <span className="faint"> → {rule.action}</span>
+                <span className="faint"> → {rule.action || rule.actionType}</span>
               </span>
             </div>
           ))}
@@ -1802,19 +1809,25 @@ export function EntryDetailContent(props: { entry: DNSQueryLogEntry; queryAccess
                 <span className={styles.serverName}>{upstream.server}</span>
                 <span className="faint">{upstream.type}</span>
                 <span className="mono faint">{upstream.queryType}</span>
-                <span className={cx("mono", styles.exchangeTime)}>{formatMicros(upstream.duration)}</span>
+                <span className={cx("mono", styles.exchangeTime)}>
+                  {upstream.rcode && `${upstream.rcode} · `}
+                  {formatMicros(upstream.duration)}
+                </span>
               </div>
-              {upstream.address !== "" && (
+              {(upstream.address || upstream.detour) && (
                 <div className="mono faint">
-                  {upstream.address}
-                  {upstream.detour !== "" && ` → ${upstream.detour}`}
+                  {upstream.address || t("Via")}
+                  {upstream.detour && (upstream.address ? " → " : " ")}
+                  {upstream.detour}
                 </div>
               )}
-              {upstream.error !== "" ? (
-                <div className={cx("mono", styles.warn)}>{upstream.error}</div>
-              ) : (
-                <div className="mono secondary">{upstream.answers.join(", ") || upstream.rcode}</div>
+              {upstream.answers.map((answer, i) => (
+                <div key={i} className="mono secondary">{answer}</div>
+              ))}
+              {upstream.rcode === "NOERROR" && !upstream.answers.length && !upstream.error && (
+                <div className="secondary">{t("No records")}</div>
               )}
+              {upstream.error && <div className={cx("mono", styles.warn)}>{upstream.error}</div>}
               {upstream.rejected && <Badge tone="bad">{t("Rejected by a later rule")}</Badge>}
             </div>
           ))}
