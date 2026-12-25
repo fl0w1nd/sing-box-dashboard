@@ -9,7 +9,7 @@ import {
   proxyDisplayType,
 } from "../api/format";
 import { useStream } from "../api/stream";
-import { useSupportsCapability } from "../app/capabilities";
+import { useExtension, useSupportsCapability } from "../app/capabilities";
 import { navigate, useApi } from "../app/context";
 import { useLocalDesktopHost } from "../app/desktop";
 import { useStreamingAction } from "../app/hooks";
@@ -46,6 +46,7 @@ const STUN_DEFAULT_SERVER = "stun.voipgate.com:3478";
 export function ToolsView() {
   const api = useApi();
   const { t } = useI18n();
+  const canQueryDns = useExtension("dns_query");
   const serviceStatus = useStream(api.serviceStatus);
   const started = serviceStatus.data.status?.status === ServiceStatus_Type.STARTED;
 
@@ -64,6 +65,9 @@ export function ToolsView() {
               onClick={() => navigate("tools/network-quality")}
             />
             <NavRow icon="swap_horiz" title={t("STUN Test")} onClick={() => navigate("tools/stun")} />
+            {started && canQueryDns && (
+              <NavRow icon="dns" title={t("DNS Query")} onClick={() => navigate("tools/dns-query")} />
+            )}
           </div>
         </div>
         <DebugRows />

@@ -67,7 +67,7 @@ const STATUSES = [
   "error",
 ] as const;
 
-const QUERY_TYPES = ["A", "AAAA", "HTTPS", "CNAME", "MX", "TXT", "SRV", "PTR", "NS", "SOA"];
+export const QUERY_TYPES = ["A", "AAAA", "HTTPS", "CNAME", "MX", "TXT", "SRV", "PTR", "NS", "SOA"];
 
 const CACHED_KEYS = ["cached", "optimistic"];
 
@@ -1698,15 +1698,42 @@ function EntryDetail(props: {
   onClose: () => void;
   onFilterDomain: (domain: string) => void;
 }) {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const entry = props.entry;
   return (
     <DetailShell
       backLabel={t("Query log")}
       title={<span className={styles.detailTitle}>{entry.domain}</span>}
-      accessory={<Badge tone={statusTone(entry.status)}>{statusLabel(entry.status, t)}</Badge>}
+      accessory={<EntryStatusBadge entry={entry} />}
       onClose={props.onClose}
     >
+      <EntryDetailContent
+        entry={entry}
+        queryAccessory={
+          <button
+            type="button"
+            className={styles.linkButton}
+            onClick={() => props.onFilterDomain(entry.domain)}
+          >
+            <Icon name="search" size={13} />
+            {t("Domain")}
+          </button>
+        }
+      />
+    </DetailShell>
+  );
+}
+
+export function EntryStatusBadge(props: { entry: DNSQueryLogEntry }) {
+  const { t } = useI18n();
+  return <Badge tone={statusTone(props.entry.status)}>{statusLabel(props.entry.status, t)}</Badge>;
+}
+
+export function EntryDetailContent(props: { entry: DNSQueryLogEntry; queryAccessory?: ReactNode }) {
+  const { t, language } = useI18n();
+  const entry = props.entry;
+  return (
+    <>
       <div className={styles.detailStats}>
         <div>
           <div className="metric-label">{t("Type")}</div>
@@ -1725,19 +1752,7 @@ function EntryDetail(props: {
           </span>
         </div>
       </div>
-      <DetailSection
-        title={t("Query")}
-        accessory={
-          <button
-            type="button"
-            className={styles.linkButton}
-            onClick={() => props.onFilterDomain(entry.domain)}
-          >
-            <Icon name="search" size={13} />
-            {t("Domain")}
-          </button>
-        }
-      >
+      <DetailSection title={t("Query")} accessory={props.queryAccessory}>
         <DataLine label={t("Domain")} value={<CopyValue value={entry.domain} />} mono />
         <DataLine label={t("Time")} value={formatDateTime(Number(entry.time), language)} />
         <DataLine label={t("Method")} value={methodLabel(entry.method, t)} />
@@ -1810,6 +1825,6 @@ function EntryDetail(props: {
           ))}
         </DetailSection>
       )}
-    </DetailShell>
+    </>
   );
 }

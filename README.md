@@ -19,6 +19,8 @@ appear.
 - **DNS** — query statistics, top domains, blocked domains and clients, upstream servers, a
   filtered query log followed live with the details of each query (`dns_query_log`), and flushing
   the DNS cache (`dns_cache`).
+- **DNS query** — a tool that queries a domain through the running core and shows the answer, the
+  matched rules and the upstream exchanges (`dns_query`).
 - **Tailscale force DERP relay** — a switch in Settings and on each Tailscale endpoint page
   (`tailscale_force_relay`).
 - English and Simplified Chinese.

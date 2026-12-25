@@ -37,6 +37,7 @@ import { cx } from "../lib/cx";
 const EXTENSION_LABELS: Record<string, { label: MessageKey; detail: MessageKey }> = {
   outbound_provider: { label: "Outbound providers", detail: "Remote subscriptions with traffic and expiry" },
   dns_query_log: { label: "DNS query log", detail: "Recorded queries with statistics" },
+  dns_query: { label: "DNS Query", detail: "Queries made through the core on demand" },
   dns_cache: { label: "DNS cache", detail: "Flush the resolver cache on demand" },
   tailscale_force_relay: { label: "Tailscale force relay", detail: "Reach Tailscale peers through DERP only" },
 };

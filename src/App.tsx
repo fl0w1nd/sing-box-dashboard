@@ -25,6 +25,7 @@ import { Button, Dialog, Spinner, StateDot, Toaster, useCopy } from "./component
 import { SSH_DEFAULT_TERMINAL_TYPE, SSH_DEFAULT_USERNAME } from "./lib/tailscaleSSH";
 import { ServerConnectionView } from "./views/ServerConnectionView";
 import { ConnectionsView } from "./views/ConnectionsView";
+import { DnsQueryView } from "./views/DnsQueryView";
 import { DnsView } from "./views/DnsView";
 import { GroupsView } from "./views/GroupsView";
 import { LogsView } from "./views/LogsView";
@@ -58,6 +59,7 @@ export type Route =
   | { page: "tools" }
   | { page: "tools/network-quality" }
   | { page: "tools/stun" }
+  | { page: "tools/dns-query" }
   | { page: "tools/tailscale"; tag: string }
   | { page: "tools/tailscale/ssh"; tag: string; peerID: string; username: string; terminalType: string }
   | { page: "tools/tailscale/taildrop"; tag: string }
@@ -100,6 +102,8 @@ function routeFromHash(locationHash: string): Route {
           return { page: "tools/network-quality" };
         case "stun":
           return { page: "tools/stun" };
+        case "dns-query":
+          return { page: "tools/dns-query" };
         case "tailscale":
           if (segments[3] === "ssh" && segments[4]) {
             return {
@@ -160,6 +164,7 @@ function locationHashSnapshot(): string {
 // overview when the service stops.
 function isStartedOnlyToolsSubpage(page: string): boolean {
   return (
+    page === "tools/dns-query" ||
     page.startsWith("tools/tailscale") ||
     page.startsWith("tools/usbip") ||
     page.startsWith("tools/openconnect") ||
@@ -374,6 +379,9 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
       (route.page === "providers" && (!started || (extensions.ready && !hasProviders))) ||
       (route.page === "dns" && (!started || (extensions.ready && !hasDns))) ||
       (isStartedOnlyToolsSubpage(route.page) && !started) ||
+      (route.page === "tools/dns-query" &&
+        extensions.ready &&
+        extensions.versions.dns_query === undefined) ||
       (route.page === "tools/usbip" && capabilities.ready && !capabilities.supports("usbip")) ||
       (route.page === "tools/tailscale/taildrop" &&
         capabilities.ready &&
@@ -540,6 +548,7 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
               {route.page === "tools" && <ToolsView />}
               {route.page === "tools/network-quality" && <NetworkQualityView />}
               {route.page === "tools/stun" && <STUNTestView />}
+              {route.page === "tools/dns-query" && <DnsQueryView />}
               {route.page === "tools/tailscale" && <TailscaleEndpointView tag={route.tag} />}
               {route.page === "tools/tailscale/taildrop" && <TaildropView tag={route.tag} />}
               {route.page === "tools/usbip" && <UsbipView tag={route.tag} />}

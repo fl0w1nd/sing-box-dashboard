@@ -19,6 +19,7 @@ export type ExtensionName =
   | "outbound_provider"
   | "tailscale_force_relay"
   | "dns_query_log"
+  | "dns_query"
   | "dns_cache";
 
 export interface ExtensionCapabilities {
@@ -155,6 +156,10 @@ export class ExtendedApi {
 
   async *followDnsLog(filter: DNSQueryFilter, signal: AbortSignal): AsyncGenerator<DNSQueryLogEntry> {
     yield* this.client.subscribeDNSQueryLog(toRequest(filter), { signal });
+  }
+
+  async queryDns(domain: string, queryType: string, signal: AbortSignal): Promise<DNSQueryLogEntry> {
+    return await this.client.queryDNS({ domain, queryType }, { signal });
   }
 
   async clearDnsLog(): Promise<void> {

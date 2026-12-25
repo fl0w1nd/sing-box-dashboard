@@ -17,6 +17,7 @@ service ExtendedService {
   rpc SubscribeDNSQueryLog(DNSQueryLogRequest) returns (stream DNSQueryLogEntry) {}
   rpc ClearDNSQueryLog(google.protobuf.Empty) returns (google.protobuf.Empty) {}
   rpc ClearDNSCache(google.protobuf.Empty) returns (google.protobuf.Empty) {}
+  rpc QueryDNS(DNSQueryRequest) returns (DNSQueryLogEntry) {}
 }
 
 message ExtensionCapabilities {
@@ -69,6 +70,12 @@ message OutboundProviderItem {
   int32 urlTestDelay = 4;
 }
 
+message DNSQueryRequest {
+  string domain = 1;
+  // A type name such as AAAA or HTTPS, case-insensitive; empty picks A.
+  string queryType = 2;
+}
+
 message DNSQueryLogStatus {
   bool enabled = 1;
   bool persistent = 2;
@@ -109,6 +116,7 @@ message DNSQueryLogPage {
 }
 
 message DNSQueryLogEntry {
+  // Zero in the result of QueryDNS when the entry is not in the log.
   uint64 id = 1;
   // Unix milliseconds.
   int64 time = 2;
