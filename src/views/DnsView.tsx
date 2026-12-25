@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type Re
 
 import type { DNSQueryFilter } from "../api/extended";
 import { formatBytes, formatClockTime, formatDateTime } from "../api/format";
+import { StreamStore, useStream } from "../api/stream";
 import { useExtension } from "../app/capabilities";
 import { useApi } from "../app/context";
 import { showError } from "../app/errorStore";
@@ -12,6 +13,7 @@ import { Chips, IconTile } from "../components/Board";
 import { useElementWidth } from "../components/charts";
 import { Icon, type IconName } from "../components/Icon";
 import { PageHeader } from "../components/PageHeader";
+import { StreamBanner } from "../components/StreamBanner";
 import {
   Badge,
   Button,
@@ -1240,105 +1242,94 @@ interface LogPage {
   next: bigint;
 }
 
-function useQueryLog(filter: DNSQueryFilter, live: boolean, hold: boolean) {
+// Adds entries to the top of the log, newest first.
+function withFresh(log: LogPage, fresh: DNSQueryLogEntry[]): LogPage {
+  const seen = new Set(log.entries.map((item) => item.id));
+  const merged = fresh.filter((item) => !seen.has(item.id)).concat(log.entries);
+  if (merged.length <= LIVE_MAX_ENTRIES) {
+    return { entries: merged, next: log.next };
+  }
+  // The dropped entries are paged again from the oldest kept.
+  const kept = merged.slice(0, LIVE_MAX_ENTRIES);
+  return { entries: kept, next: kept[kept.length - 1].id };
+}
+
+function unseenCount(log: LogPage, frozen: LogPage): number {
+  const newest = frozen.entries[0];
+  // IDs start over with a core that keeps its log in memory only.
+  const index = log.entries.findIndex((item) => item.id === newest?.id && item.time === newest.time);
+  return index < 0 ? log.entries.length : index;
+}
+
+function useQueryLog(filter: DNSQueryFilter, hold: boolean) {
   const api = useApi();
   const [log, setLog] = useState<LogPage>({ entries: [], next: 0n });
-  const [loading, setLoading] = useState(true);
+  // What a held log shows, while the log itself keeps up.
+  const [frozen, setFrozen] = useState<LogPage | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [pendingCount, setPendingCount] = useState(0);
-  const heldRef = useRef<DNSQueryLogEntry[]>([]);
-  const holdRef = useRef(hold);
-  holdRef.current = hold;
   const key = JSON.stringify(filter);
 
-  const commitEntries = (fresh: DNSQueryLogEntry[]) => {
-    if (fresh.length === 0) {
-      return;
-    }
-    setLog((current) => {
-      const seen = new Set(current.entries.map((item) => item.id));
-      const merged = fresh.filter((item) => !seen.has(item.id)).concat(current.entries);
-      if (merged.length <= LIVE_MAX_ENTRIES) {
-        return { entries: merged, next: current.next };
-      }
-      // The dropped entries are paged again from the oldest kept.
-      const kept = merged.slice(0, LIVE_MAX_ENTRIES);
-      return { entries: kept, next: kept[kept.length - 1].id };
-    });
-  };
-
-  useEffect(() => {
-    if (!hold && heldRef.current.length > 0) {
-      const pending = heldRef.current;
-      heldRef.current = [];
-      setPendingCount(0);
-      commitEntries(pending);
-    }
-  }, [hold]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    heldRef.current = [];
-    setPendingCount(0);
-    setLoading(true);
-    api.extended
-      .queryDnsLog(filter, 0n, PAGE_SIZE, controller.signal)
-      .then(
-        (page) => setLog({ entries: page.entries, next: page.next }),
-        (error: unknown) => {
-          if (!controller.signal.aborted) {
-            showError(error);
-          }
-        },
-      )
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-    return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, key]);
-
-  useEffect(() => {
-    if (!live) {
-      heldRef.current = [];
-      setPendingCount(0);
-      return;
-    }
-    const controller = new AbortController();
-    let buffer: DNSQueryLogEntry[] = [];
-    let flush: ReturnType<typeof setTimeout> | null = null;
-    const run = async () => {
-      for await (const entry of api.extended.followDnsLog(filter, controller.signal)) {
-        buffer.push(entry);
-        if (flush === null) {
-          flush = setTimeout(() => {
+  const store = useMemo(
+    () =>
+      new StreamStore<{ loaded: boolean }>(
+        () => ({ loaded: false }),
+        async ({ signal, update }) => {
+          const connection = new AbortController();
+          const disconnect = () => connection.abort();
+          signal.addEventListener("abort", disconnect, { once: true });
+          let loaded = false;
+          let buffer: DNSQueryLogEntry[] = [];
+          let flush: ReturnType<typeof setTimeout> | null = null;
+          const commit = () => {
             flush = null;
-            const fresh = buffer.reverse();
-            buffer = [];
-            if (holdRef.current) {
-              heldRef.current = fresh.concat(heldRef.current).slice(0, LIVE_MAX_ENTRIES);
-              setPendingCount(heldRef.current.length);
+            if (!loaded || buffer.length === 0) {
               return;
             }
-            commitEntries(fresh);
-          }, 400);
-        }
-      }
-    };
-    run().catch(() => {});
-    return () => {
-      controller.abort();
-      if (flush !== null) {
-        clearTimeout(flush);
-      }
-    };
+            const fresh = buffer.reverse();
+            buffer = [];
+            setLog((current) => withFresh(current, fresh));
+          };
+          const load = async () => {
+            const page = await api.extended.queryDnsLog(filter, 0n, PAGE_SIZE, connection.signal);
+            loaded = true;
+            setLog({ entries: page.entries, next: page.next });
+            if (!store.getSnapshot().data.loaded) {
+              setFrozen((current) => current && { entries: page.entries, next: page.next });
+            }
+            update(() => ({ loaded: true }));
+            commit();
+          };
+          const follow = async () => {
+            for await (const entry of api.extended.followDnsLog(filter, connection.signal)) {
+              buffer.push(entry);
+              flush ??= setTimeout(commit, 400);
+            }
+          };
+          try {
+            await Promise.all([load(), follow()]);
+          } finally {
+            signal.removeEventListener("abort", disconnect);
+            disconnect();
+            if (flush !== null) {
+              clearTimeout(flush);
+            }
+          }
+        },
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, key, live]);
+    [api, key],
+  );
+  const stream = useStream(store);
+
+  useEffect(() => {
+    setFrozen(hold ? log : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hold]);
+
+  const shown = frozen ?? log;
 
   const loadMore = () => {
-    const cursor = log.next;
+    const cursor = shown.next;
     if (cursor === 0n || loadingMore) {
       return;
     }
@@ -1346,7 +1337,7 @@ function useQueryLog(filter: DNSQueryFilter, live: boolean, hold: boolean) {
     api.extended
       .queryDnsLog(filter, cursor, PAGE_SIZE)
       .then((page) => {
-        setLog((current) => {
+        const append = (current: LogPage): LogPage => {
           // Live updates dropped entries meanwhile; the page would leave a gap.
           if (current.next !== cursor) {
             return current;
@@ -1356,18 +1347,21 @@ function useQueryLog(filter: DNSQueryFilter, live: boolean, hold: boolean) {
             entries: current.entries.concat(page.entries.filter((item) => !seen.has(item.id))),
             next: page.next,
           };
-        });
+        };
+        setLog(append);
+        setFrozen((current) => current && append(current));
       }, showError)
       .finally(() => setLoadingMore(false));
   };
 
   return {
-    entries: log.entries,
-    loading,
-    hasMore: log.next !== 0n,
+    stream,
+    entries: shown.entries,
+    loading: !stream.data.loaded,
+    hasMore: shown.next !== 0n,
     loadingMore,
     loadMore,
-    pendingCount,
+    pendingCount: frozen === null ? 0 : unseenCount(log, frozen),
   };
 }
 
@@ -1397,7 +1391,7 @@ function QueryLog(props: {
     onSearch(debouncedSearch);
   }, [debouncedSearch, onSearch]);
 
-  const log = useQueryLog(props.filter, live, hovering);
+  const log = useQueryLog(props.filter, hovering || !live);
   const typing = searchInput.trim() !== (props.filter.search ?? "").trim();
   const busy = log.loading || typing;
 
@@ -1488,6 +1482,7 @@ function QueryLog(props: {
           </button>
         </div>
       </div>
+      <StreamBanner snapshot={log.stream} />
       <div
         className={styles.list}
         aria-busy={busy || undefined}
